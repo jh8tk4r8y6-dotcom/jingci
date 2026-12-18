@@ -59,9 +59,12 @@ export function stats(state) {
   const today = day(state);
   const grammarDone = Object.values(state.grammar).filter(x => x.completed).length;
   const spokeCount = Object.values(state.speaking).filter(x => x.count > 0).length;
+  const scored = Object.values(state.speaking).filter(x => x.bestScore != null);
+  const speakAvg = scored.length ? Math.round(scored.reduce((a, x) => a + x.bestScore, 0) / scored.length) : null;
+  const speakBest = scored.reduce((a, x) => Math.max(a, x.bestScore || 0), 0);
   const points = Object.values(state.daily).reduce((a, x) => a + (x.new || 0) * 10 + (x.review || 0) * 4 + (x.grammar || 0) * 15 + (x.speak || 0) * 8, 0);
   return {
-    learned, mastered, fav, due, streak, today, grammarDone, spokeCount, points,
+    learned, mastered, fav, due, streak, today, grammarDone, spokeCount, speakAvg, speakBest, points,
     accuracy: right + wrong ? Math.round(right / (right + wrong) * 100) : 0,
   };
 }
@@ -106,7 +109,7 @@ export function toggleMaster(state, id) {
   return p.mastered;
 }
 
-export function buildSession(state, words, mode = 'daily') {
+export function buildSession(state, words, mode = 'daily', order = null) {
   const now = Date.now();
   const due = [];
   for (const k of Object.keys(state.progress)) {
@@ -117,7 +120,8 @@ export function buildSession(state, words, mode = 'daily') {
   const t = day(state);
   const remaining = Math.max(0, state.settings.dailyNew - (t.new || 0));
   const fresh = [];
-  for (let i = 0; i < words.length; i++) if (!state.progress[String(i)]?.seen) fresh.push(i);
+  const seq = order && order.length === words.length ? order : words.map((_, i) => i);
+  for (const i of seq) if (!state.progress[String(i)]?.seen) fresh.push(i);
   let items = [];
   if (mode === 'review') items = due.slice(0, 50).map(x => ({ id: x.id, type: 'review' }));
   else if (mode === 'new') items = fresh.slice(0, 10).map(id => ({ id, type: 'new' }));
@@ -136,11 +140,12 @@ export function markGrammar(state, lessonId, score, total) {
     attemptDay: todayKey(), at: Date.now(),
   };
 }
-export function markSpoken(state, key) {
+export function markSpoken(state, key, score = null) {
   const prev = state.speaking[key] || { count: 0, last: 0 };
   const t = day(state);
   if (prev.lastDay !== todayKey()) t.speak = (t.speak || 0) + 1;
   prev.count = (prev.count || 0) + 1; prev.last = Date.now(); prev.lastDay = todayKey();
+  if (score != null && Number.isFinite(score)) { prev.lastScore = score; prev.bestScore = Math.max(prev.bestScore || 0, score); }
   state.speaking[key] = prev;
 }
 export function resetState() { return freshState(); }

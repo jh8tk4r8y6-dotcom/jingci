@@ -1,7 +1,7 @@
 // 鲸词 · 48 句高频口语，按真实场景分组
 export const SPEAKING_PACKS = [
   {
-    id: 'meet', title: '初次见面', en: 'First Meetings', level: '入门',
+    id: 'meet', title: '初次见面', en: 'First Meetings', level: '入门', voice: 'Ava', voiceId: 'en-US-AvaMultilingualNeural',
     desc: '认识新朋友、交换联系方式', tip: '重音放在关键词上，句尾用升调会更友好。',
     sentences: [
       { en: "Hi, I'm Lin. Nice to meet you.", zh: '嗨，我是林。很高兴认识你。' },
@@ -13,7 +13,7 @@ export const SPEAKING_PACKS = [
     ],
   },
   {
-    id: 'cafe', title: '咖啡店与餐厅', en: 'Café & Restaurant', level: '入门',
+    id: 'cafe', title: '咖啡店与餐厅', en: 'Café & Restaurant', level: '入门', voice: 'Andrew', voiceId: 'en-US-AndrewMultilingualNeural',
     desc: '点单、提要求、结账', tip: '用 Could I... / I’d like... 比 I want... 更礼貌。',
     sentences: [
       { en: 'Could I get a large latte, please?', zh: '请给我一杯大杯拿铁。' },
@@ -25,7 +25,7 @@ export const SPEAKING_PACKS = [
     ],
   },
   {
-    id: 'travel', title: '机场与旅行', en: 'Airport & Travel', level: '入门',
+    id: 'travel', title: '机场与旅行', en: 'Airport & Travel', level: '入门', voice: 'Emma', voiceId: 'en-US-EmmaMultilingualNeural',
     desc: '值机、行李、转机', tip: 'Could you... 句型开头，礼貌询问不尴尬。',
     sentences: [
       { en: 'Where is the check-in counter?', zh: '值机柜台在哪里？' },
@@ -37,7 +37,7 @@ export const SPEAKING_PACKS = [
     ],
   },
   {
-    id: 'city', title: '问路与出行', en: 'Getting Around', level: '入门',
+    id: 'city', title: '问路与出行', en: 'Getting Around', level: '入门', voice: 'Brian', voiceId: 'en-US-BrianMultilingualNeural',
     desc: '迷路了？这样问就对了', tip: '先礼貌开口 Excuse me，再问问题。',
     sentences: [
       { en: 'Excuse me, how do I get to the station?', zh: '打扰一下，去车站怎么走？' },
@@ -49,7 +49,7 @@ export const SPEAKING_PACKS = [
     ],
   },
   {
-    id: 'work', title: '工作与面试', en: 'Work & Interviews', level: '进阶',
+    id: 'work', title: '工作与面试', en: 'Work & Interviews', level: '进阶', voice: 'Hollie', voiceId: 'en-GB-HollieNeural',
     desc: '自我介绍、谈优势、跟进进度', tip: '说优势时加一个具体例子，会更有说服力。',
     sentences: [
       { en: 'Tell me a little about yourself.', zh: '请简单介绍一下你自己。' },
@@ -61,7 +61,7 @@ export const SPEAKING_PACKS = [
     ],
   },
   {
-    id: 'opinion', title: '表达观点', en: 'Giving Opinions', level: '进阶',
+    id: 'opinion', title: '表达观点', en: 'Giving Opinions', level: '进阶', voice: 'Oliver', voiceId: 'en-GB-OliverNeural',
     desc: '同意、反对、换个说法', tip: '先肯定再转折：I see your point, but... 更得体。',
     sentences: [
       { en: 'In my opinion, the plan needs more time.', zh: '在我看来，这个计划还需要更多时间。' },
@@ -73,7 +73,7 @@ export const SPEAKING_PACKS = [
     ],
   },
   {
-    id: 'social', title: '情绪与社交', en: 'Feelings & Socializing', level: '入门',
+    id: 'social', title: '情绪与社交', en: 'Feelings & Socializing', level: '入门', voice: 'Emma', voiceId: 'en-US-EmmaMultilingualNeural',
     desc: '感谢、道歉、安慰、约见面', tip: '语气词和停顿也是口语的一部分，别急着背快。',
     sentences: [
       { en: 'I really appreciate your help.', zh: '非常感谢你的帮助。' },
@@ -85,7 +85,7 @@ export const SPEAKING_PACKS = [
     ],
   },
   {
-    id: 'help', title: '紧急求助', en: 'Emergencies', level: '入门',
+    id: 'help', title: '紧急求助', en: 'Emergencies', level: '入门', voice: 'Brian', voiceId: 'en-US-BrianMultilingualNeural',
     desc: '身体不适、丢东西、听不懂', tip: '紧急时先说关键词：Help! Doctor! Police! 再补完整句。',
     sentences: [
       { en: 'Help! I need a doctor.', zh: '帮帮忙！我需要医生。' },

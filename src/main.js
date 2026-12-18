@@ -2,7 +2,7 @@ import { GRAMMAR, GRAMMAR_STAGES } from './grammar.js';
 import { SPEAKING_PACKS, SPEAKING_TIPS } from './speaking.js';
 import * as ST from './store.js';
 import { icon } from './icons.js';
-import { playWord, speakText, stopAudio, canRecord, startRecording } from './speech.js';
+import { playWord, speakText, stopAudio, canRecord, startRecording, playAudioFile, scoreSentence, speechRecognitionAvailable } from './speech.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -11,18 +11,21 @@ const nav = $('#tabbar');
 const sheetRoot = $('#sheet-root');
 const toastEl = $('#toast');
 
-let DATA = null, WORDS = [], SPEAK_ALL = [], SPEAK_MAP = new Map(), GRAMMAR_MAP = new Map();
+let DATA = null, WORDS = [], WORD_ORDER = [], WORD_RANK = new Int32Array(0), SPEAK_ALL = [], SPEAK_MAP = new Map(), GRAMMAR_MAP = new Map();
 let S = ST.loadState();
 let rec = null;       // active recording controller
 let recTick = null;
 let recUrl = null;
 let toastTimer = null;
+let recognizer = null;
+let scoreSession = 0;
 
 const UI = {
   tab: 'home', filter: 'all', query: '', listLimit: 30,
   sheet: null, study: null, grammarId: null, quizAnswers: {},
   speakingPack: 'meet', confirmReset: false,
   rec: null, // { status:'idle'|'starting'|'recording'|'ready'|'error', url, startedAt, error }
+  score: null, // { key, status:'listening'|'done'|'error', ... }
 };
 // 学习顺序：基础 → 时态 → 进阶（显示编号按此顺序连续排列）
 const GRAMMAR_LIST = ['sentence', 'nouns', 'modals', 'comparison', 'present', 'continuous', 'passive', 'nonfinite', 'relative', 'nounclauses', 'adverbial', 'subjunctive']
@@ -75,8 +78,11 @@ async function boot() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     DATA = await res.json();
     WORDS = DATA.words;
+    WORD_ORDER = Array.isArray(DATA.order) && DATA.order.length === WORDS.length ? DATA.order : WORDS.map((_, i) => i);
+    WORD_RANK = new Int32Array(WORDS.length);
+    WORD_ORDER.forEach((id, pos) => { WORD_RANK[id] = pos; });
     window.__JINGCI_AUDIO_BASE__ = DATA.meta.audioBase;
-    SPEAK_ALL = SPEAKING_PACKS.flatMap(p => p.sentences.map((s, i) => ({ ...s, key: `${p.id}-${i}`, packTitle: p.title, packTip: p.tip })));
+    SPEAK_ALL = SPEAKING_PACKS.flatMap(p => p.sentences.map((s, i) => ({ ...s, key: `${p.id}-${i}`, packTitle: p.title, packTip: p.tip, voice: p.voice, voiceId: p.voiceId, voiceLabel: `${p.voice} · ${p.voiceId.startsWith('en-GB') ? '英式' : '美式'}${p.voiceId.includes('Hollie') || p.voiceId.includes('Emma') || p.voiceId.includes('Ava') ? '女声' : '男声'}` })));
     SPEAK_MAP = new Map(SPEAK_ALL.map(s => [s.key, s]));
     GRAMMAR_MAP = new Map(GRAMMAR.map(g => [g.id, g]));
     const b = $('#boot'); if (b) b.remove();
@@ -84,8 +90,9 @@ async function boot() {
     renderNav(); renderView();
     window.__JINGCI__ = {
       state: () => S, ui: UI, words: WORDS, grammar: GRAMMAR, speaking: SPEAKING_PACKS,
+      order: WORD_ORDER, rank: WORD_RANK,
       stats: () => ST.stats(S), save: () => ST.saveState(S), store: ST,
-      speech: { playWord, speakText, stopAudio },
+      speech: { playWord, speakText, stopAudio, playAudioFile, scoreSentence, speechRecognitionAvailable },
     };
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   } catch (e) {
@@ -212,7 +219,7 @@ const FILTERS = [['all', '全部'], ['new', '未学'], ['learning', '学习中']
 function wordFiltered() {
   const q = UI.query.trim().toLowerCase();
   const out = [];
-  for (let i = 0; i < WORDS.length; i++) {
+  for (const i of WORD_ORDER) {
     const w = WORDS[i], p = S.progress[i];
     if (UI.filter === 'new' && p?.seen) continue;
     if (UI.filter === 'learning' && (!p?.seen || p.mastered)) continue;
@@ -227,7 +234,7 @@ function wordRowHTML(id) {
   const w = WORDS[id], p = S.progress[id];
   const status = p?.mastered ? 'mastered' : p?.seen ? 'learning' : '';
   return `<button class="word-row ${status} ${p?.fav ? 'fav' : ''}" data-act="open-word" data-id="${id}">
-    <span class="wr-index">${pad(id + 1, 4)}</span>
+    <span class="wr-index">${pad(WORD_RANK[id] + 1, 4)}</span>
     <span class="wr-main"><strong>${safe(w.w)}</strong><em>/${safe(phonetic(w))}/</em><span class="wr-mean">${safe(w.t[0] || '')}</span></span>
     <span class="wr-side">${p?.fav ? `<i class="wr-fav">${icon('starFill')}</i>` : ''}${p?.mastered ? `<i class="wr-done">${icon('check')}</i>` : ''}${icon('chevronRight')}</span>
   </button>`;
@@ -260,7 +267,7 @@ function viewWords() {
     </button>
     <div class="search-box">${icon('search')}<input id="word-search" type="search" enterkeyhint="search" placeholder="搜英文或中文释义" value="${safe(UI.query)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="搜索单词"><button id="search-clear" class="search-clear ${UI.query ? '' : 'hidden'}" data-act="clear-search" aria-label="清空搜索">${icon('x')}</button></div>
     <div class="chips">${FILTERS.map(([k, label]) => `<button class="chip ${UI.filter === k ? 'on' : ''}" data-act="filter" data-filter="${k}">${label}</button>`).join('')}</div>
-    <div class="list-meta"><span id="word-count">${list.length} 个词</span><span>按字母顺序 · 可搜中文</span></div>
+    <div class="list-meta"><span id="word-count">${list.length} 个词</span><span>乱序排列 · 可搜中文</span></div>
     <div id="word-list" class="word-list">${wordListHTML(list)}</div>
   </div>`;
 }
@@ -273,7 +280,7 @@ function wordSheetHTML(id) {
   const status = !p.seen ? '还没学过这个词，今天就开始吧。' : p.mastered ? `已掌握 · 下次复习 ${dueText(p.due)}` : `复习第 ${Math.max(1, p.box || 1)} 级 · 下次复习 ${dueText(p.due)}`;
   return `<button class="sheet-close" data-act="close-sheet" aria-label="关闭">${icon('x')}</button>
     <div class="word-sheet">
-      <p class="sheet-kicker">WORD · ${pad(id + 1, 4)} / 6000</p>
+      <p class="sheet-kicker">WORD · ${pad(WORD_RANK[id] + 1, 4)} / 6000</p>
       <h2 class="ws-word">${safe(w.w)}</h2>
       <div class="ws-phons">
         <button class="phon ${S.settings.accent === 'us' ? 'on' : ''}" data-act="play-word" data-id="${id}" data-accent="us"><span>美</span> /${safe(w.us || '—')}/ ${icon('speaker')}</button>
@@ -294,7 +301,7 @@ function wordSheetHTML(id) {
 // Study session
 // ---------------------------------------------------------------------------
 function startStudy(mode = 'daily') {
-  const items = ST.buildSession(S, WORDS, mode);
+  const items = ST.buildSession(S, WORDS, mode, WORD_ORDER);
   if (!items.length) {
     toast(mode === 'review' ? '暂时没有到期的复习' : '今天的词已经学完了，试试“加学 10 个”');
     return;
@@ -417,7 +424,7 @@ function viewGrammarDetail() {
       ${g.points.map((p, i) => `<div class="point-row"><span class="point-no">${pad(i + 1)}</span><div><h3>${safe(p.t)}</h3><p>${safe(p.d)}</p></div></div>`).join('')}
     </section>
     <section class="lesson-section"><h2>例句</h2>
-      ${g.examples.map(ex => `<div class="ex-row"><p class="ex-en">${safe(ex.en)}</p><p class="ex-zh">${safe(ex.zh)}</p><button class="text-audio" data-act="play-text" data-text="${safe(ex.en)}">${icon('speaker')} 听</button></div>`).join('')}
+      ${g.examples.map((ex, exi) => `<div class="ex-row"><p class="ex-en">${safe(ex.en)}</p><p class="ex-zh">${safe(ex.zh)}</p><button class="text-audio" data-act="play-text" data-text="${safe(ex.en)}" data-src="audio/grammar/${g.id}-${exi}.mp3">${icon('speaker')} 听</button></div>`).join('')}
     </section>
     <section class="trap-card"><span>易错点</span><p>${safe(g.trap)}</p></section>
     <section class="lesson-section quiz-section" id="grammar-quiz"><h2>随堂测 <small>${answeredCount}/${g.quiz.length}</small></h2>
@@ -446,7 +453,7 @@ function viewSpeaking() {
   const st = ST.stats(S);
   const ds = dailySentence();
   return `<div class="page speaking-page">
-    <header class="page-head"><div><p class="eyebrow">SPEAKING</p><h1>张嘴练</h1><p class="page-sub">48 句高频口语 · 听示范 → 跟读录音 → 回放自检</p></div></header>
+    <header class="page-head"><div><p class="eyebrow">SPEAKING</p><h1>张嘴练</h1><p class="page-sub">48 句高频口语 · 听真人示范 → 跟读 → 语音识别评分</p></div></header>
     <section class="speak-daily">
       <div class="sd-top"><span>今日跟读</span><button class="icon-btn light" data-act="play-sentence" data-key="${ds.key}" aria-label="听示范">${icon('speaker')}</button></div>
       <p class="sd-en">${safe(ds.en)}</p>
@@ -454,13 +461,13 @@ function viewSpeaking() {
       <button class="sd-btn" data-act="open-practice" data-key="${ds.key}">${icon('mic')} 跟读这句</button>
     </section>
     <div class="tips-row">${SPEAKING_TIPS.map(t => `<div class="tip-card"><b>${safe(t.title)}</b><p>${safe(t.text)}</p></div>`).join('')}</div>
-    <div class="section-head"><h2>场景口语</h2><span>${st.spokeCount}/48 句已开口</span></div>
+    <div class="section-head"><h2>场景口语</h2><span>${st.spokeCount}/48 句已开口${st.speakAvg != null ? ` · 均分 ${st.speakAvg}` : ''}</span></div>
     <div class="pack-list">${SPEAKING_PACKS.map((p, pi) => {
       const open = UI.speakingPack === p.id;
       return `<div class="pack ${open ? 'open' : ''}">
         <button class="pack-head" data-act="toggle-pack" data-pack="${p.id}" aria-expanded="${open}">
           <span class="pack-no">${pad(pi + 1)}</span>
-          <span class="pack-info"><strong>${safe(p.title)}</strong><small>${safe(p.en)} · ${p.sentences.length} 句</small></span>
+          <span class="pack-info"><strong>${safe(p.title)}</strong><small>${safe(p.en)} · ${p.sentences.length} 句 · 配音 ${safe(p.voice)}</small></span>
           <span class="pack-chev">${icon(open ? 'chevronLeft' : 'chevronRight')}</span>
         </button>
         ${open ? `<div class="pack-body"><p class="pack-tip">${safe(p.tip)}</p>${p.sentences.map((s, si) => {
@@ -491,22 +498,64 @@ function practiceSheetHTML(key) {
       <div class="rec-ready-actions"><button class="pill-btn" data-act="rec-toggle">${icon('rotate')} 重录</button><button class="pill-btn on" data-act="practice-done">${icon('check')} 完成跟读</button></div>`
     : r.status === 'error' ? `<p class="rec-error">${safe(r.error || '麦克风不可用')}</p><button class="rec-btn" data-act="rec-toggle">${icon('mic')} 再试一次</button>`
     : `<button class="rec-btn" data-act="rec-toggle">${icon('mic')} 点一下，开始跟读</button><p class="rec-note">建议先听两遍，再录下自己的声音。录音只留在你的手机上。</p>`;
+  const prevBest = S.speaking[key]?.bestScore;
   return `<button class="sheet-close" data-act="close-sheet" aria-label="关闭">${icon('x')}</button>
     <div class="practice-sheet">
       <p class="sheet-kicker">${safe(s.packTitle)} · 跟读</p>
       <p class="ps-en">${safe(s.en)}</p>
       <p class="ps-zh">${safe(s.zh)}</p>
+      <p class="ps-voice">${icon('volume')} 示范音色 ${safe(s.voiceLabel || 'Ava · 美式女声')}${prevBest != null ? ` · 最高 ${prevBest} 分` : ''}</p>
       <div class="ps-listen">
         <button class="listen-btn" data-act="play-practice" data-key="${key}" data-slow="0">${icon('speaker')} 听示范</button>
         <button class="listen-btn" data-act="play-practice" data-key="${key}" data-slow="1">${icon('volume')} 慢速 0.75×</button>
       </div>
       <p class="ps-tip">${safe(s.packTip)}</p>
       <div class="rec-area ${r.status === 'recording' ? 'is-rec' : ''}">${recHTML}</div>
-      <p class="ps-privacy">${icon('info')} 录音不会上传。跟着读的时候，注意重音和停顿。</p>
+      <div class="score-area">${scoreAreaHTML(key)}</div>
+      <p class="ps-privacy">${icon('info')} 录音不会上传。语音评分使用浏览器自带识别服务，仅作练习参考。</p>
+    </div>`;
+}
+
+function scoreAreaHTML(key) {
+  const sc = UI.score && UI.score.key === key ? UI.score : null;
+  const supported = speechRecognitionAvailable();
+  if (!sc || sc.status === 'idle') {
+    const prev = S.speaking[key]?.bestScore;
+    return `<div class="score-head"><h3>口语评分</h3><span class="score-tag">识别 + 打分</span></div>
+      <button class="score-btn" data-act="score-start" ${supported ? '' : 'disabled'}>${icon('mic')} 开始说 · 给这句话打分</button>
+      <p class="score-note">${supported ? '点一下，读出上面的句子。说完会自动识别：对的词亮绿色，漏掉或读错的词标红，再给 0–100 分。' : '当前浏览器没有开放语音识别，请用 iPhone 的 Safari 打开这个页面。你仍然可以用上面的录音回放自检。'}${prev != null ? ` 目前最高 ${prev} 分。` : ''}</p>`;
+  }
+  if (sc.status === 'listening') {
+    return `<div class="score-head"><h3>口语评分</h3><span class="score-tag live">正在识别…</span></div>
+      <div class="score-live"><span class="rec-dot"></span><span>请读出上面的句子</span></div>
+      <p class="score-interim" id="score-interim">${safe(sc.interim || '……')}</p>
+      <button class="score-btn recording" data-act="score-stop">${icon('pause')} 说完了，停止并评分</button>`;
+  }
+  if (sc.status === 'error') {
+    return `<div class="score-head"><h3>口语评分</h3></div>
+      <p class="rec-error">${safe(sc.error || '识别失败，请再试一次。')}</p>
+      <button class="score-btn" data-act="score-start">${icon('mic')} 再试一次</button>`;
+  }
+  const res = sc.result;
+  const tokens = res.alignment.filter(o => o.type !== 'extra').map(o => `<span class="tok ${o.type === 'match' ? 'hit' : 'miss'}">${safe(o.expected)}</span>`).join(' ');
+  const wrong = res.alignment.filter(o => o.type === 'sub' || o.type === 'miss');
+  const extras = res.alignment.filter(o => o.type === 'extra');
+  const wrongText = wrong.slice(0, 8).map(o => o.type === 'sub' ? `${safe(o.expected)} → 听到 ${safe(o.heard)}` : `${safe(o.expected)}（漏读）`).join('；');
+  return `<div class="score-head"><h3>口语评分</h3><span class="score-tag">识别结果</span></div>
+    <div class="score-result ${res.verdictTone}">
+      <div class="score-top">
+        <div class="score-ring" style="--p:${res.score * 3.6}deg"><div><strong>${res.score}</strong><span>分</span></div></div>
+        <div class="score-sum"><h4 class="${res.verdictTone}">${safe(res.verdictLabel)}</h4><p>识别到：${res.heard ? safe(res.heard) : '（没有识别到语音）'}</p></div>
+      </div>
+      <div class="score-compare"><p class="sc-label">逐词对照</p><p class="score-tokens" lang="en">${tokens}</p>${wrongText ? `<p class="score-wrong">${wrongText}</p>` : ''}${extras.length ? `<p class="score-wrong">多说：${extras.slice(0, 6).map(o => safe(o.heard)).join(' ')}</p>` : ''}</div>
+      <div class="score-metrics"><div><span>准确度</span><strong>${res.accuracy}</strong></div><div><span>完整度</span><strong>${res.completeness}</strong></div><div><span>流利度</span><strong>${res.fluency}</strong></div></div>
+      <p class="score-note">评分来自语音识别文本与目标句的匹配度、完整度与语速，仅供口语练习参考。${res.score < 60 ? '放慢一点，把每个词读清楚再试一次。' : res.score < 90 ? '不错，再注意漏读或读错的词。' : ''}</p>
+      <button class="pill-btn score-again" data-act="score-retry">${icon('rotate')} 再测一次</button>
     </div>`;
 }
 
 function startRec() {
+  if (recognizer || UI.score?.status === 'listening') { toast('先等这次口语评分结束'); return; }
   if (!canRecord()) { UI.rec = { status: 'error', error: '当前浏览器不支持录音，请用 iPhone 自带 Safari 打开；也可以先听示范跟读。' }; renderSheet(); return; }
   UI.rec = { status: 'starting' };
   renderSheet();
@@ -544,6 +593,85 @@ function closeRecordingSilently() {
   if (rec) { try { rec.stop(); rec = null; } catch (e) {} }
   UI.rec = null;
   if (recUrl) { try { URL.revokeObjectURL(recUrl); } catch (e) {} recUrl = null; }
+  cancelScoring();
+}
+function cancelScoring() {
+  scoreSession++;
+  if (recognizer) {
+    const r = recognizer; recognizer = null;
+    r.onresult = null; r.onerror = null; r.onend = null;
+    try { r.abort ? r.abort() : r.stop(); } catch (e) {}
+  }
+  UI.score = null;
+}
+function scoreErrorText(code) {
+  if (code === 'no-speech') return '没有听到声音，靠近手机、大声一点再读一遍。';
+  if (code === 'not-allowed' || code === 'service-not-allowed') return '麦克风或语音识别权限被拒绝。请在系统设置里允许 Safari / 鲸词 使用麦克风，再试一次。';
+  if (code === 'audio-capture') return '没有找到可用的麦克风。';
+  if (code === 'network') return '语音识别需要联网，请检查网络后再试一次。';
+  if (code === 'language-not-supported') return '当前设备不支持英语语音识别。';
+  if (code === 'aborted') return '识别已取消。';
+  return '没有识别成功，请再试一次。';
+}
+function startScoring() {
+  if (!UI.sheet || UI.sheet.type !== 'practice') return;
+  const key = UI.sheet.key, s = SPEAK_MAP.get(key); if (!s) return;
+  if (UI.rec?.status === 'recording' || UI.rec?.status === 'starting') { toast('先停止录音，再做口语评分'); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { UI.score = { key, status: 'error', error: scoreErrorText('service-not-allowed') }; renderSheet(); return; }
+  if (recognizer) { try { recognizer.abort(); } catch (e) {} recognizer = null; }
+  stopAudio();
+  const gen = ++scoreSession;
+  let transcript = '', finalText = '', firstResultAt = 0;
+  const startedAt = performance.now();
+  UI.score = { key, status: 'listening', interim: '' };
+  // 必须在用户点击的同一个调用栈里 start()（iOS Safari 的硬性要求）
+  let r;
+  try {
+    r = new SR();
+    recognizer = r;
+    r.lang = S.settings.accent === 'uk' ? 'en-GB' : 'en-US';
+    r.interimResults = true;
+    r.continuous = false;
+    r.maxAlternatives = 1;
+    r.onresult = (ev) => {
+      if (gen !== scoreSession) return;
+      if (!firstResultAt) firstResultAt = performance.now();
+      let all = '', fin = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        const t = ev.results[i][0]?.transcript || '';
+        all += (all ? ' ' : '') + t;
+        if (ev.results[i].isFinal) fin += (fin ? ' ' : '') + t;
+      }
+      transcript = all.trim(); finalText = fin.trim();
+      if (UI.score) UI.score.interim = transcript;
+      const el = document.getElementById('score-interim'); if (el) el.textContent = transcript || '……';
+    };
+    r.onerror = (ev) => {
+      if (gen !== scoreSession) return;
+      scoreSession++; // 让随后的 onend 不再覆盖错误提示
+      recognizer = null;
+      UI.score = { key, status: 'error', error: scoreErrorText(ev.error) };
+      renderSheet();
+    };
+    r.onend = () => {
+      if (gen !== scoreSession) return;
+      recognizer = null;
+      const text = (finalText || transcript || '').trim();
+      const endAt = performance.now();
+      const dur = Math.max(0.6, (endAt - (firstResultAt || startedAt)) / 1000);
+      const result = scoreSentence(s.en, text, dur);
+      UI.score = { key, status: 'done', result };
+      ST.markSpoken(S, key, result.score); ST.saveState(S);
+      renderSheet();
+    };
+    renderSheet();
+    r.start();
+  } catch (e) {
+    recognizer = null;
+    UI.score = { key, status: 'error', error: scoreErrorText('') };
+    renderSheet();
+  }
 }
 function closeSheet() {
   stopAudio(); closeRecordingSilently();
@@ -586,7 +714,7 @@ function viewMe() {
       <div class="stat-card"><span class="stat-ic teal">${icon('book')}</span><strong>${st.mastered}</strong><small>已掌握单词</small></div>
       <div class="stat-card"><span class="stat-ic orange">${icon('layers')}</span><strong>${st.grammarDone}/12</strong><small>语法课完成</small></div>
       <div class="stat-card"><span class="stat-ic blue">${icon('mic')}</span><strong>${st.spokeCount}/48</strong><small>已开口句子</small></div>
-      <div class="stat-card"><span class="stat-ic gold">${icon('target')}</span><strong>${st.accuracy}%</strong><small>单词正确率</small></div>
+      <div class="stat-card"><span class="stat-ic gold">${icon('target')}</span><strong>${st.speakAvg != null ? st.speakAvg : '—'}</strong><small>口语平均分</small></div>
     </div>
 
     <section class="setting-card">
@@ -601,7 +729,7 @@ function viewMe() {
       <button class="set-link danger" data-act="reset-data">${icon('trash')}<span><b>${UI.confirmReset ? '再点一次 · 确认清除' : '清除全部学习记录'}</b><small>单词、语法、口语进度都会被清空</small></span>${icon('chevronRight')}</button>
     </section>
 
-    <p class="about">鲸词 v1.0.0 · 6000 核心词 · 12 节语法课 · 48 句口语<br>所有进度只保存在这台手机上。</p>
+    <p class="about">鲸词 v1.1.0 · 6000 核心词 · 12 节语法课 · 48 句口语<br>所有进度只保存在这台手机上。</p>
   </div>`;
 }
 
@@ -610,10 +738,13 @@ function viewMe() {
 // ---------------------------------------------------------------------------
 function playSentence(key, slow = false) {
   const s = SPEAK_MAP.get(key); if (!s) return;
-  stopAudio();
-  speakText(s.en, { accent: S.settings.accent, rate: slow ? 0.75 : (S.settings.rate || 1) });
+  playAudioFile(`audio/speaking/${key}.mp3`, { rate: slow ? 0.78 : (S.settings.rate || 1), fallbackText: s.en, accent: S.settings.accent, fallbackRate: slow ? 0.75 : (S.settings.rate || 1) });
 }
-function playGrammarText(text) {
+function playGrammarText(text, src = '') {
+  if (src) {
+    playAudioFile(src, { rate: S.settings.rate || 1, fallbackText: text, accent: S.settings.accent, fallbackRate: S.settings.rate || 1 });
+    return;
+  }
   stopAudio();
   speakText(text, { accent: S.settings.accent, rate: S.settings.rate || 1 });
 }
@@ -671,12 +802,14 @@ document.addEventListener('click', async (e) => {
     renderView(); return;
   }
   if (act === 'grammar-retry') { UI.quizAnswers = {}; const q = document.getElementById('grammar-quiz'); if (q) q.scrollIntoView({ block: 'start', behavior: 'smooth' }); renderView(); return; }
-  if (act === 'play-text') { playGrammarText(el.dataset.text || ''); return; }
+  if (act === 'play-text') { playGrammarText(el.dataset.text || '', el.dataset.src || ''); return; }
   if (act === 'toggle-pack') { UI.speakingPack = UI.speakingPack === el.dataset.pack ? null : el.dataset.pack; renderView(); return; }
-  if (act === 'open-practice') { UI.rec = { status: 'idle' }; UI.sheet = { type: 'practice', key: el.dataset.key }; stopAudio(); renderSheet(); return; }
+  if (act === 'open-practice') { UI.rec = { status: 'idle' }; UI.score = null; UI.sheet = { type: 'practice', key: el.dataset.key }; stopAudio(); renderSheet(); return; }
   if (act === 'play-sentence') { playSentence(el.dataset.key, false); return; }
   if (act === 'play-practice') { playSentence(el.dataset.key, el.dataset.slow === '1'); return; }
   if (act === 'rec-toggle') { if (UI.rec?.status === 'recording') stopRec(); else startRec(); return; }
+  if (act === 'score-start' || act === 'score-retry') { startScoring(); return; }
+  if (act === 'score-stop') { if (recognizer) { try { recognizer.stop(); } catch (e) {} } return; }
   if (act === 'practice-done') { closeSheet(); toast('跟读完成，继续保持'); return; }
   if (act === 'install-help') { UI.sheet = { type: 'install' }; renderSheet(); return; }
   if (act === 'set-goal') { S.settings.dailyNew = Number(el.dataset.goal); ST.saveState(S); renderView(); toast(`每日新词设为 ${S.settings.dailyNew} 个`); return; }

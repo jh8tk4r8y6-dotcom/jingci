@@ -151,6 +151,16 @@ const words = picked.map(({ word, raw, source }) => {
 });
 words.sort((a, b) => a.w.localeCompare(b.w));
 
+// 词库内部仍按下标稳定存储（保护已有学习进度），但另存一份洗牌后的学习/展示顺序。
+// 固定种子的 Fisher–Yates：每次构建结果一致，列表既不是 A→Z，也不是倒序。
+let seed = 19861219;
+const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+const order = words.map((_, i) => i);
+for (let i = order.length - 1; i > 0; i--) {
+  const j = Math.floor(rnd() * (i + 1));
+  const t = order[i]; order[i] = order[j]; order[j] = t;
+}
+
 const payload = {
   meta: {
     count: words.length,
@@ -164,6 +174,7 @@ const payload = {
       'ismartcoding/endict: US/UK pronunciation recordings',
     ],
   },
+  order,
   words,
 };
 
@@ -173,4 +184,5 @@ const size = fs.statSync(outFile).size;
 console.log('wrote', outFile, 'words', words.length, 'bytes', size);
 console.log('examples', words.filter(w => w.ex).length, 'with sound', words.filter(w => w.a & 1).length,
   'core', words.filter(w => w.s === 'core').length, 'plus', words.filter(w => w.s === 'plus').length);
+console.log('shuffled order head:', order.slice(0, 12).map(i => words[i].w).join(', '));
 console.log('sample:', JSON.stringify(words.slice(0, 2), null, 1).slice(0, 1600));

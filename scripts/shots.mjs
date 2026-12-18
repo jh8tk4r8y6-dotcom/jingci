@@ -24,7 +24,7 @@ await page.click('.study-top [data-act="study-close"]'); await page.waitForTimeo
 
 // words + word sheet
 await page.click('#tabbar [data-tab="words"]'); await shot('04-words');
-await ev(() => { const g = window.__JINGCI__; const id = g.words.findIndex(w => w.w === 'abandon'); document.querySelector(`.word-row[data-id="${id}"]`).click(); });
+await ev(() => { const g = window.__JINGCI__; const row = [...document.querySelectorAll('.word-row')].find(r => { const w = g.words[Number(r.dataset.id)]; return w.ex && w.ez && w.t.length > 1; }) || document.querySelector('.word-row'); row.click(); });
 await shot('05-word-sheet');
 await page.click('.sheet-close'); await page.waitForTimeout(200);
 
@@ -44,6 +44,21 @@ await page.waitForTimeout(500); await shot('11-recording');
 await page.click('.rec-btn[data-act="rec-toggle"]');
 await page.waitForFunction(() => window.__JINGCI__.ui.rec?.status === 'ready', null, { timeout: 10000 }).catch(() => {});
 await shot('12-recording-ready');
+await ev(() => {
+  window.__fakeTranscript = 'Hi I am Lin nice to meet you';
+  class FakeSR {
+    start() { const self = this; setTimeout(() => { const res = [{ transcript: window.__fakeTranscript }]; res.isFinal = true; if (self.onresult) self.onresult({ resultIndex: 0, results: [res] }); setTimeout(() => { if (self.onend) self.onend(); }, 2600); }, 20); }
+    stop() {} abort() {}
+  }
+  window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR;
+});
+await page.click('[data-act="score-start"]');
+await page.waitForFunction(() => window.__JINGCI__.ui.score?.status === 'done', null, { timeout: 10000 }).catch(() => {});
+await shot('16-score-result');
+await ev(() => { window.__fakeTranscript = 'Hi I am Lin nice to see you'; });
+await page.click('[data-act="score-retry"]');
+await page.waitForFunction(() => window.__JINGCI__.ui.score?.status === 'done' && window.__JINGCI__.ui.score.result.verdict !== 'perfect', null, { timeout: 10000 }).catch(() => {});
+await shot('17-score-retry');
 await page.click('.sheet-close'); await page.waitForTimeout(200);
 
 // me
@@ -55,7 +70,7 @@ await page.click('.sheet-close'); await page.waitForTimeout(200);
 await ev(() => {
   const g = window.__JINGCI__, S = g.state();
   S.grammar.sentence = { completed: true, best: 3, last: 3, total: 3, attempts: 1, attemptDay: Object.keys(S.daily)[0], at: Date.now() };
-  S.speaking['meet-0'] = { count: 2, last: Date.now(), lastDay: Object.keys(S.daily)[0] };
+  S.speaking['meet-0'] = { ...(S.speaking['meet-0'] || {}), count: 2, last: Date.now(), lastDay: Object.keys(S.daily)[0] };
   g.save();
 });
 await page.click('#tabbar [data-tab="home"]'); await shot('15-home-progress');

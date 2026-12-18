@@ -1,6 +1,6 @@
 /* 鲸词 · Service Worker：应用外壳与词库离线可用 */
-const CACHE = 'jingci-v1.0.0';
-const CDN = 'https://cdn.jsdelivr.net/gh/jh8tk4r8y6-dotcom/jingci@v1.0.0/';
+const CACHE = 'jingci-v1.1.0';
+const CDN = 'https://cdn.jsdelivr.net/gh/jh8tk4r8y6-dotcom/jingci@v1.1.0/';
 const LOCAL = self.location.hostname === 'jh8tk4r8y6-dotcom.github.io' ? CDN : './';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './icons/favicon.svg', './icons/icon-192.png',
@@ -31,6 +31,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const ours = url.origin === self.location.origin || req.url.startsWith(CDN);
   if (!ours) return; // 发音音频（endict）走网络，失败时由页面退回系统 TTS
+  if (url.pathname.includes('/audio/')) return; // Range 音频不经过 SW 缓存，交给浏览器/CDN，避免移动端回放问题
 
   if (req.mode === 'navigate') {
     event.respondWith(
