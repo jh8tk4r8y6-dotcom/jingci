@@ -61,7 +61,7 @@
 ## 技术说明
 
 - 纯静态 PWA：HTML + CSS + 原生 ES Modules，**无框架、无构建步骤、无外部字体或图片依赖**。
-- `index.html` — App 外壳、PWA meta、iOS `apple-mobile-web-app-*`、`viewport-fit=cover`。
+- `index.html` — App 外壳、PWA meta、iOS `apple-mobile-web-app-*`、`viewport-fit=cover`；按域名自动选本地资源（开发）或 jsDelivr `@v1.0.0` 资源（GitHub Pages 线上）。
 - `src/main.js` — 视图与事件；5 个 Tab + 沉浸式学习/语法详情/底部抽屉。
 - `src/store.js` — localStorage 状态、SRS 队列、日程统计、连续天数。
 - `src/speech.js` — 真人录音播放（失败/缺失 → speechSynthesis）、录音 `MediaRecorder`。
@@ -69,6 +69,7 @@
 - `data/words.json` — 6000 词（约 1.76 MB，gzip 约 0.7 MB）。
 - `sw.js` + `manifest.webmanifest` + `icons/` — 离线缓存、安装图标、standalone 显示。
 - 响应式安全区：`env(safe-area-inset-top/bottom)`，底部 Tab 固定且带 iOS home indicator 留白；所有输入框字号 16px（避免 iOS 自动放大）。在 375×667、390×844、430×932 三种 iPhone 逻辑宽度下无横向溢出。
+- **线上加速：** GitHub Pages 源站对这台机器的单连接只有约 4–8 KB/s，所以线上页面仍由 Pages 提供 `index.html`/`sw.js`/`manifest`/图标，而较重的 `src/*`、`data/words.json` 由 jsDelivr 的 `jingci@v1.0.0` 提供；Service Worker 也预缓存这些 CDN 资源，断网可回放。本地 `127.0.0.1` 仍然全部走本地文件，便于开发。
 
 ### 本地跑
 
@@ -88,7 +89,7 @@ cd jingci
 & $node scripts/e2e.mjs http://127.0.0.1:5181/
 ```
 
-最近一次结果：**53 项全部通过，无运行时报错**。覆盖：6000 词数据完整性与音标/例句/录音标记、今日学习闪卡、SRS 到期复习、搜索/筛选/收藏/详情、音标按钮触发真人 mp3 URL、语音合成 fallback、语法课 12 节顺序编号 + 随堂测 + 完成记录、口语 8 场景/48 句、假麦克风真实录音 + 回放 blob、设置、导出、刷新后持久化、二次确认重置、manifest 图标、Service Worker 接管、**断网重载仍可进入首页并加载 6000 词**。
+最近一次本机结果：**53 项全部通过，无运行时报错**；线上 HTTPS 同一套 53 项也**全部通过**（`..\.tmp\jingci-e2e-online2.log`）。覆盖：6000 词数据完整性与音标/例句/录音标记、今日学习闪卡、SRS 到期复习、搜索/筛选/收藏/详情、音标按钮触发真人 mp3 URL、语音合成 fallback、语法课 12 节顺序编号 + 随堂测 + 完成记录、口语 8 场景/48 句、假麦克风真实录音 + 回放 blob、设置、导出、刷新后持久化、二次确认重置、manifest 图标、Service Worker 接管、**断网重载仍可进入首页并加载 6000 词**。
 
 另有 `scripts/smoke.mjs`、`scripts/peek.mjs`、`scripts/shots.mjs` 用于快速冒烟与生成截图。
 
