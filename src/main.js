@@ -71,7 +71,7 @@ function phonetic(w) {
 // ---------------------------------------------------------------------------
 async function boot() {
   try {
-    const res = await fetch(new URL('./data/words.json', document.baseURI));
+    const res = await fetch(new URL('../data/words.json', import.meta.url));
     if (!res.ok) throw new Error('HTTP ' + res.status);
     DATA = await res.json();
     WORDS = DATA.words;

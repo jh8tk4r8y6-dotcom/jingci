@@ -1,10 +1,12 @@
 /* 鲸词 · Service Worker：应用外壳与词库离线可用 */
 const CACHE = 'jingci-v1.0.0';
+const CDN = 'https://cdn.jsdelivr.net/gh/jh8tk4r8y6-dotcom/jingci@v1.0.0/';
+const LOCAL = self.location.hostname === 'jh8tk4r8y6-dotcom.github.io' ? CDN : './';
 const ASSETS = [
-  './', './index.html', './manifest.webmanifest', './src/styles.css', './src/main.js',
-  './src/store.js', './src/speech.js', './src/icons.js', './src/grammar.js', './src/speaking.js',
-  './data/words.json', './icons/favicon.svg', './icons/icon-192.png', './icons/icon-512.png',
-  './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
+  './', './index.html', './manifest.webmanifest', './icons/favicon.svg', './icons/icon-192.png',
+  './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
+  LOCAL + 'src/styles.css', LOCAL + 'src/main.js', LOCAL + 'src/store.js', LOCAL + 'src/speech.js',
+  LOCAL + 'src/icons.js', LOCAL + 'src/grammar.js', LOCAL + 'src/speaking.js', LOCAL + 'data/words.json',
 ];
 
 self.addEventListener('install', (event) => {
@@ -27,7 +29,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // 发音音频走网络，失败时由页面退回系统 TTS
+  const ours = url.origin === self.location.origin || req.url.startsWith(CDN);
+  if (!ours) return; // 发音音频（endict）走网络，失败时由页面退回系统 TTS
 
   if (req.mode === 'navigate') {
     event.respondWith(
