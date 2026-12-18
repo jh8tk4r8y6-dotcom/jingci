@@ -1,0 +1,15 @@
+{
+  "name": "jingci",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "鲸词 · 6000 英语 · iPhone PWA",
+  "scripts": {
+    "serve": "python -m http.server 5181 --bind 127.0.0.1 --directory .",
+    "test": "node scripts/e2e.mjs http://127.0.0.1:5181/",
+    "shots": "node scripts/shots.mjs http://127.0.0.1:5181/"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.55.0"
+  }
+}

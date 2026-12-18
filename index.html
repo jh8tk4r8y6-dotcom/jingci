@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#163a37">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="鲸词：装在 iPhone 里的英语学习 App。6000 核心词、单词朗读、12 节语法课、48 句口语跟读。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="鲸词">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./src/styles.css">
+  <title>鲸词 · 6000 英语单词、语法与口语</title>
+</head>
+<body>
+  <div id="app">
+    <div id="boot" role="status">
+      <div class="boot-mark">
+        <svg viewBox="0 0 512 512" aria-hidden="true">
+          <rect width="512" height="512" rx="112" fill="#143f3a"/>
+          <circle cx="360" cy="142" r="40" fill="#e8c36c"/>
+          <path d="M76 300c44 0 44-48 88-48s44 48 88 48 44-48 88-48 44 48 88 48" stroke="#f5f0e4" stroke-width="30" fill="none" stroke-linecap="round"/>
+          <path d="M76 382c44 0 44-34 88-34s44 34 88 34 44-34 88-34 44 34 88 34" stroke="#f5f0e4" stroke-width="24" fill="none" stroke-linecap="round" opacity=".75"/>
+        </svg>
+      </div>
+      <p class="boot-title">鲸词</p>
+      <p class="boot-sub" id="boot-text">正在打捞 6000 个单词…</p>
+    </div>
+    <main id="view" aria-live="polite"></main>
+    <nav id="tabbar" aria-label="主导航"></nav>
+    <div id="sheet-root"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript><p style="padding:40px 24px">鲸词需要开启 JavaScript 才能使用。</p></noscript>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
